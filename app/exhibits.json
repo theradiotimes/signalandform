@@ -1,0 +1,33 @@
+[
+    {
+        "id": "001",
+        "slug": "eniac",
+        "title": "ENIAC",
+        "period": "1946",
+        "category": "Computing",
+        "summary": "Before programs were stored in memory, ENIAC's operators worked directly with cables, switches and electronic circuits.",
+        "story": [
+            "ENIAC was developed at the University of Pennsylvania during the Second World War and publicly unveiled in 1946. It was originally intended to calculate artillery firing tables.",
+            "The machine occupied an entire room and contained around 18,000 vacuum tubes.",
+            "Programming ENIAC initially meant working with its physical components. Cables had to be connected and switches set by hand. Preparing the computer for a new calculation could take considerable time."
+        ],
+        "image": "/assets/images/eniac-1971.webp",
+        "alt": "Arthur Burks with a surviving section of ENIAC in March 1971.",
+        "width": 1600,
+        "height": 1112,
+        "credit": "Arthur Burks with a piece of ENIAC, March 1971. University of Michigan, News and Information Services. Bentley Historical Library, BL005640. Resized and converted to WebP.",
+        "source": "https://commons.wikimedia.org/wiki/File:Arthur_Burks_with_piece_of_ENIAC.jpg",
+        "license": "CC BY 4.0",
+        "license_url": "https://creativecommons.org/licenses/by/4.0/",
+        "references": [
+            {
+                "name": "Computer History Museum",
+                "url": "https://www.computerhistory.org/timeline/1946/"
+            },
+            {
+                "name": "Columbia University — Programming the ENIAC",
+                "url": "https://www.columbia.edu/cu/computinghistory/eniac.html"
+            }
+        ]
+    }
+]

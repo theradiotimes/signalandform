@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#141513">
+    <meta name="description" content="{{ description }}">
+    <title>{{ title }} — Signal &amp; Form</title>
+    <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+    <header class="site-header">
+        <a class="brand" href="/">SIGNAL &amp; FORM</a>
+        <nav aria-label="Main navigation">
+            <a href="/"{% if title != "Collections" %} aria-current="page"{% endif %}>Index</a>
+            <a href="/collections/"{% if title == "Collections" %} aria-current="page"{% endif %}>Collections</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="site-footer">
+        <div class="footer-main">
+            <div class="footer-identity">
+                <strong>SIGNAL &amp; FORM</strong>
+                <span>Independent digital archive.</span>
+                <span>Est. 2026</span>
+            </div>
+
+            <div class="footer-contact">
+                <span class="metadata">Design &amp; development</span>
+                <span>theradiotimes</span>
+                <div class="footer-links">
+                    <a href="https://github.com/theradiotimes">GitHub &nearr;</a>
+                    <a href="https://t.me/theradiotimes">Telegram &nearr;</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer-note">
+            An independent, non-commercial project.
+            All photographs retain their respective licenses.
+        </div>
+    </footer>
+</body>
+</html>

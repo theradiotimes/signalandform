@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="hero">
+    <div class="eyebrow">The archive / 001</div>
+    <h1>Collections.</h1>
+    <p>
+        A growing collection of objects and photographs
+        from the history of technology.
+    </p>
+</section>
+
+<article class="section">
+    <div class="metadata">
+        No. 001 / {{ exhibit.period }} / {{ exhibit.category }}
+    </div>
+
+    <h2>{{ exhibit.title }}</h2>
+
+    {% if exhibit.image %}
+    <figure>
+        <img src="{{ exhibit.image }}"
+             alt="{{ exhibit.alt }}"
+             width="{{ exhibit.width }}"
+             height="{{ exhibit.height }}"
+             loading="lazy">
+        <figcaption>
+            {{ exhibit.credit }}
+            <a href="{{ exhibit.source }}">Original photograph</a> /
+            <a href="{{ exhibit.license_url }}">{{ exhibit.license }}</a>
+        </figcaption>
+    </figure>
+    {% endif %}
+
+    {% for paragraph in exhibit.story %}
+    <p>{{ paragraph }}</p>
+    {% endfor %}
+
+    <div class="section">
+        <div class="eyebrow">Further reading</div>
+
+        {% for source in exhibit.references %}
+        <p>
+            <a class="text-link" href="{{ source.url }}">
+                {{ source.name }} &rarr;
+            </a>
+        </p>
+        {% endfor %}
+    </div>
+</article>
+
+<a class="text-link" href="/">&larr; Back to index</a>
+{% endblock %}
