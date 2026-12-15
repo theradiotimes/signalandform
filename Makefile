@@ -14,6 +14,8 @@ verify: build
 	test -s build/assets/images/eniac-1971.webp
 	test -s build/robots.txt
 	test -s build/assets/reveal.js
+	test -s build/collections/early-computing/index.html
+	test -s build/assets/images/first-computer-bug-1947.webp
 
 check: test verify
 

@@ -1,0 +1,13 @@
+
+[
+    {
+        "id": "01",
+        "slug": "early-computing",
+        "title": "Early Computing",
+        "summary": "From room-sized electronic machines to the physical process of programming. An exploration of computing's earliest era.",
+        "exhibits": [
+            "001",
+            "002"
+        ]
+    }
+]

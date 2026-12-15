@@ -29,5 +29,37 @@
                 "url": "https://www.columbia.edu/cu/computinghistory/eniac.html"
             }
         ]
+    },
+    {
+        "id": "002",
+        "slug": "first-computer-bug",
+        "title": "The First Computer Bug",
+        "period": "1947",
+        "category": "Computing",
+        "summary": "A moth trapped inside an electromechanical computer became one of the most memorable physical records of a machine malfunction.",
+        "story": [
+            "On 9 September 1947, engineers working with the Harvard Mark II computer discovered a moth caught between the contacts of a relay. The insect had interfered with the machine's operation.",
+            "The operators removed the moth and attached it to a page of the computer's logbook. Their handwritten note described it as the first actual case of a bug being found.",
+            "The term bug had been used for technical faults long before this incident. What made the Mark II episode memorable was the literal insect, preserved alongside the written record of the malfunction.",
+            "The surviving logbook offers a rare physical trace of early computing: a reminder that even sophisticated calculating machines depended on mechanical components that could fail."
+        ],
+        "image": "/assets/images/first-computer-bug-1947.webp",
+        "alt": "A page from the Harvard Mark II computer logbook with a moth attached to it, dated 9 September 1947.",
+        "width": 1200,
+        "height": 949,
+        "credit": "The First Computer Bug, 9 September 1947. U.S. Naval Historical Center photograph NH 96566-KN. Courtesy of the Naval Surface Warfare Center, Dahlgren, Virginia. Resized and converted to WebP.",
+        "source": "https://commons.wikimedia.org/wiki/File:First_Computer_Bug,_1947.jpg",
+        "license": "Public Domain (U.S. Government work)",
+        "license_url": "https://creativecommons.org/publicdomain/mark/1.0/",
+        "references": [
+            {
+                "name": "Smithsonian Institution — Log Book With Computer Bug",
+                "url": "https://americanhistory.si.edu/collections/object/nmah_334663"
+            },
+            {
+                "name": "Computer History Museum — September 9, 1947",
+                "url": "https://www.computerhistory.org/tdih/September/9/"
+            }
+        ]
     }
 ]

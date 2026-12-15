@@ -1,53 +1,49 @@
+
 {% extends "base.html" %}
 
 {% block content %}
 <section class="hero">
-    <div class="eyebrow">The archive / 001</div>
+    <div class="eyebrow">The archive / Collections</div>
     <h1>Collections.</h1>
     <p>
-        A growing collection of objects and photographs
-        from the history of technology.
+        Exploring the physical history of computing
+        through archival photographs and the stories behind them.
     </p>
 </section>
 
-<article class="section">
-    <div class="metadata">
-        No. 001 / {{ exhibit.period }} / {{ exhibit.category }}
+{% for collection in collections %}
+<section class="section">
+    <div class="eyebrow">
+        {{ collection.id }} / {{ collection.title }}
     </div>
 
-    <h2>{{ exhibit.title }}</h2>
+    <a class="collection-card"
+       href="/collections/{{ collection.slug }}/"
+       aria-label="Explore {{ collection.title }}">
 
-    {% if exhibit.image %}
-    <figure>
-        <img src="{{ exhibit.image }}"
-             alt="{{ exhibit.alt }}"
-             width="{{ exhibit.width }}"
-             height="{{ exhibit.height }}"
-             loading="lazy">
-        <figcaption>
-            {{ exhibit.credit }}
-            <a href="{{ exhibit.source }}">Original photograph</a> /
-            <a href="{{ exhibit.license_url }}">{{ exhibit.license }}</a>
-        </figcaption>
-    </figure>
-    {% endif %}
+        <div class="collection-image">
+            <img src="{{ collection.cover.image }}"
+                 alt="{{ collection.cover.alt }}"
+                 width="{{ collection.cover.width }}"
+                 height="{{ collection.cover.height }}"
+                 loading="lazy">
+        </div>
 
-    {% for paragraph in exhibit.story %}
-    <p>{{ paragraph }}</p>
-    {% endfor %}
+        <div class="collection-details">
+            <div class="metadata">
+                {{ collection.cover.period }} /
+                {{ collection.cover.category }}
+            </div>
 
-    <div class="section">
-        <div class="eyebrow">Further reading</div>
+            <h2>{{ collection.title }}</h2>
 
-        {% for source in exhibit.references %}
-        <p>
-            <a class="text-link" href="{{ source.url }}">
-                {{ source.name }} &rarr;
-            </a>
-        </p>
-        {% endfor %}
-    </div>
-</article>
+            <p>{{ collection.summary }}</p>
 
-<a class="text-link" href="/">&larr; Back to index</a>
+            <span class="collection-action">
+                Explore collection &nearr;
+            </span>
+        </div>
+    </a>
+</section>
+{% endfor %}
 {% endblock %}

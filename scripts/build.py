@@ -13,6 +13,7 @@ BUILD = ROOT / "build"
 TEMPLATES = ROOT / "templates"
 STATIC = ROOT / "static"
 DATA = ROOT / "app" / "exhibits.json"
+COLLECTIONS_DATA = ROOT / "app" / "collections.json"
 
 MAX_BUILD_SIZE = 20 * 1024 * 1024
 
@@ -29,6 +30,17 @@ def render_page(env, template, destination, **context):
 
 def main():
     exhibits = json.loads(DATA.read_text(encoding="utf-8"))
+    collections = json.loads(COLLECTIONS_DATA.read_text(encoding="utf-8"))
+    exhibits_by_id = {exhibit["id"]: exhibit for exhibit in exhibits}
+    collection_cards = []
+
+    for collection in collections:
+        first_exhibit_id = collection["exhibits"][0]
+
+        collection_cards.append({
+            **collection,
+            "cover": exhibits_by_id[first_exhibit_id],
+        })
 
     if not exhibits:
         raise ValueError("The collection is empty.")
@@ -46,7 +58,16 @@ def main():
 
     BUILD.mkdir()
 
-    shutil.copytree(STATIC, BUILD / "assets")
+    shutil.copytree(
+        STATIC,
+        BUILD / "assets",
+        ignore=shutil.ignore_patterns(
+            ".DS_Store",
+            "._*",
+            "__pycache__",
+            "*.pyc",
+        ),
+    )
 
     exhibit = exhibits[0]
 
@@ -57,6 +78,7 @@ def main():
         title="Digital Heritage & Visual Culture",
         description="An independent archive of technology history.",
         exhibit=exhibit,
+        active_page="index",
     )
 
     render_page(
@@ -65,8 +87,26 @@ def main():
         "collections/index.html",
         title="Collections",
         description="Photographs and stories from computing history.",
-        exhibit=exhibit,
+        collections=collection_cards,
+        active_page="collections",
     )
+
+    for collection in collections:
+        collection_exhibits = [
+            exhibits_by_id[exhibit_id]
+            for exhibit_id in collection["exhibits"]
+        ]
+
+        render_page(
+            env,
+            "exhibit.html",
+            f"collections/{collection['slug']}/index.html",
+            title=collection["title"],
+            description=collection["summary"],
+            collection=collection,
+            exhibits=collection_exhibits,
+            active_page="collections",
+        )
 
     (BUILD / "robots.txt").write_text(
         "User-agent: *\nAllow: /\n",

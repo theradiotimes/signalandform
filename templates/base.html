@@ -12,8 +12,8 @@
     <header class="site-header">
         <a class="brand" href="/">SIGNAL &amp; FORM</a>
         <nav aria-label="Main navigation">
-            <a href="/"{% if title != "Collections" %} aria-current="page"{% endif %}>Index</a>
-            <a href="/collections/"{% if title == "Collections" %} aria-current="page"{% endif %}>Collections</a>
+                <a href="/"{% if active_page == "index" %} aria-current="page"{% endif %}> Index</a>
+                <a href="/collections/"{% if active_page == "collections" %} aria-current="page"{% endif %}> Collections</a>
         </nav>
     </header>
 

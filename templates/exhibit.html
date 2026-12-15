@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="hero">
+    <div class="eyebrow">The archive / {{ collection.id }}</div>
+    <h1>{{ collection.title }}.</h1>
+    <p>{{ collection.summary }}</p>
+</section>
+
+<nav class="exhibit-navigation" aria-label="Exhibits in this collection">
+    <div class="eyebrow">In this collection</div>
+
+    <ol class="exhibit-navigation-list">
+        {% for exhibit in exhibits %}
+        <li>
+            <a href="#exhibit-{{ exhibit.id }}">
+                <span class="metadata">{{ exhibit.id }}</span>
+                <span>{{ exhibit.title }}</span>
+                <span aria-hidden="true">&darr;</span>
+            </a>
+        </li>
+        {% endfor %}
+    </ol>
+</nav>
+
+{% for exhibit in exhibits %}
+<article class="section" id="exhibit-{{ exhibit.id }}">
+    <div class="metadata">
+        No. {{ exhibit.id }} /
+        {{ exhibit.period }} /
+        {{ exhibit.category }}
+    </div>
+
+    <h2>{{ exhibit.title }}</h2>
+    <p>{{ exhibit.summary }}</p>
+
+    <figure>
+        <img src="{{ exhibit.image }}"
+             alt="{{ exhibit.alt }}"
+             width="{{ exhibit.width }}"
+             height="{{ exhibit.height }}"
+             loading="lazy">
+
+        <figcaption>
+            {{ exhibit.credit }}
+            <a href="{{ exhibit.source }}">Original photograph</a> /
+            <a href="{{ exhibit.license_url }}">{{ exhibit.license }}</a>
+        </figcaption>
+    </figure>
+
+    {% for paragraph in exhibit.story %}
+    <p>{{ paragraph }}</p>
+    {% endfor %}
+
+    {% if exhibit.references %}
+    <div class="section">
+        <div class="eyebrow">Further reading</div>
+
+        {% for reference in exhibit.references %}
+        <p>
+            <a class="text-link" href="{{ reference.url }}">
+                {{ reference.name }} &rarr;
+            </a>
+        </p>
+        {% endfor %}
+    </div>
+    {% endif %}
+</article>
+{% endfor %}
+
+<a class="text-link" href="/collections/">
+    &larr; Back to collections
+</a>
+{% endblock %}

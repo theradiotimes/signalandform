@@ -170,8 +170,7 @@ figcaption a {
     }
 }
 
-/* Exhibition layout refinements */
-
+/* exhibition layout refinements */
 .hero {
     padding: clamp(48px, 8vh, 100px) 0 40px;
 }
@@ -235,8 +234,7 @@ figcaption a {
     }
 }
 
-/* Footer */
-
+/* footer */
 .site-footer {
     display: block;
 }
@@ -321,7 +319,6 @@ figcaption a {
 }
 
 /* arch photo reveal */
-
 @media (prefers-reduced-motion: no-preference) {
     figure.reveal {
         opacity: 0;
@@ -361,5 +358,104 @@ figcaption a {
     .site-header nav a:hover::after,
     .site-header nav a:focus-visible::after {
         transform: scaleX(1);
+    }
+}
+/* collections catalogue */
+.collection-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: clamp(24px, 5vw, 72px);
+    align-items: center;
+    color: var(--text);
+}
+
+.collection-image {
+    overflow: hidden;
+    background: var(--surface);
+}
+
+.collection-image img {
+    display: block;
+    width: 100%;
+    height: auto;
+    transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.collection-card:hover .collection-image img {
+    transform: scale(1.035);
+}
+
+.collection-details h2 {
+    margin: 16px 0;
+}
+
+.collection-details p {
+    margin-bottom: 24px;
+}
+
+.collection-action {
+    display: inline-block;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--accent);
+    font-size: .9rem;
+}
+
+@media (max-width: 700px) {
+    .collection-card {
+        grid-template-columns: 1fr;
+        gap: 20px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .collection-image img {
+        transition: none;
+    }
+}
+/* exhibition index */
+.exhibit-navigation {
+    display: block;
+    padding: 28px 0 48px;
+    color: var(--text);
+}
+
+.exhibit-navigation-list {
+    list-style: none;
+    padding: 0;
+    margin: 20px 0 0;
+    max-width: 720px;
+}
+
+.exhibit-navigation-list li {
+    border-bottom: 1px solid var(--border);
+}
+
+.exhibit-navigation-list a {
+    display: grid;
+    grid-template-columns: 58px 1fr 24px;
+    gap: 16px;
+    align-items: center;
+    padding: 16px 0;
+    font-size: .95rem;
+}
+
+.exhibit-navigation-list a:hover {
+    color: var(--accent);
+}
+
+html {
+    scroll-padding-top: 24px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    html {
+        scroll-behavior: smooth;
+    }
+}
+
+@media (max-width: 600px) {
+    .exhibit-navigation-list a {
+        grid-template-columns: 44px 1fr 20px;
+        gap: 10px;
     }
 }
