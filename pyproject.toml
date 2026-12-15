@@ -1,0 +1,13 @@
+[project]
+name = "SignalAndForm"
+version = "0.1.0"
+description = "Digital exhibition exploring the material history of IT through acrhival photo"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "jinja2==3.1.6",
+    "markupsafe==3.0.4",
+    "pillow==13.0.0",
+]
+
+[tool.uv]
+package = false
