@@ -22,16 +22,5 @@ jobs:
         with:
           enable-cache: true
 
-      - name: install dependencies
-        run: uv sync --locked
-
-      - name: site build
-        run: uv run --locked python scripts/build.py
-
-      - name: verify generated files
-        run: |
-          test -s build/index.html
-          test -s build/collections/index.html
-          test -s build/assets/style.css
-          test -s build/assets/images/eniac-1971.webp
-          test -s build/robots.txt
+      - name: run checks
+        run: make check
