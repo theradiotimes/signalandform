@@ -283,3 +283,83 @@ figcaption a {
     border-top: 1px solid var(--border);
     line-height: 1.7;
 }
+
+/* motion — introductory reveal */
+
+@keyframes reveal-up {
+    from {
+        opacity: 0;
+        transform: translateY(18px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .hero > * {
+        animation: reveal-up 800ms ease-out both;
+    }
+
+    .hero > :nth-child(1) {
+        animation-delay: 80ms;
+    }
+
+    .hero > :nth-child(2) {
+        animation-delay: 180ms;
+    }
+
+    .hero > :nth-child(3) {
+        animation-delay: 300ms;
+    }
+
+    .hero > :nth-child(4) {
+        animation-delay: 420ms;
+    }
+}
+
+/* arch photo reveal */
+
+@media (prefers-reduced-motion: no-preference) {
+    figure.reveal {
+        opacity: 0;
+        transform: translateY(24px);
+        transition:
+            opacity 850ms ease,
+            transform 850ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    figure.reveal.is-visible {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* navigation microinteractions */
+
+@media (prefers-reduced-motion: no-preference) {
+    .site-header nav a {
+        position: relative;
+        text-decoration: none;
+    }
+
+    .site-header nav a::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -5px;
+        height: 1px;
+        background: currentColor;
+        transform: scaleX(0);
+        transform-origin: left center;
+        transition: transform 300ms ease;
+    }
+
+    .site-header nav a:hover::after,
+    .site-header nav a:focus-visible::after {
+        transform: scaleX(1);
+    }
+}
