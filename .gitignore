@@ -1,9 +1,17 @@
+# pycharm
+.idea/
+
+# python
+.venv/
 venv/
 __pycache__/
 *.py[cod]
 .env
 .env.*
+
+# os
+.DS_Store
+
 build/
 dist/
 *.tmp
-.DS_Store
