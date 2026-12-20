@@ -1,3 +1,4 @@
+
 repos:
   - repo: local
     hooks:
@@ -9,3 +10,11 @@ repos:
         pass_filenames: false
         always_run: true
         verbose: true
+
+      - id: gitleaks
+        name: gitleaks secret
+        entry: gitleaks git --redact .
+        language: system
+        stages: [pre-push]
+        pass_filenames: false
+        always_run: true

@@ -1,4 +1,3 @@
-
 name: CI
 
 on:
@@ -9,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -16,11 +19,82 @@ jobs:
     steps:
       - name: check repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: install Gitleaks
+        run: |
+          curl -fsSL \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            -o /tmp/gitleaks.tar.gz
+
+          tar -xzf /tmp/gitleaks.tar.gz gitleaks
+          sudo install -m 755 gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: scan secrets
+        run: gitleaks git --redact .
 
       - name: install uv
         uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
 
-      - name: run checks
+      - name: Run checks
         run: make check
+
+
+      - name: package verified build
+        if: github.event_name == 'push'
+        run: |
+          tar -czf site.tar.gz -C build .
+          sha256sum site.tar.gz > site.tar.gz.sha256
+
+      - name: upload build artifact
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: signalandform-site
+          path: |
+            site.tar.gz
+            site.tar.gz.sha256
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: download verified build
+        uses: actions/download-artifact@v4
+        with:
+          name: signalandform-site
+
+      - name: verify current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          CURRENT_SHA="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')"
+
+          if [[ "$CURRENT_SHA" != "$GITHUB_SHA" ]]; then
+            echo "::error::This commit is no longer the current main"
+            exit 1
+          fi
+
+      - name: publish deployment release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "deploy-${GITHUB_SHA}" \
+            site.tar.gz \
+            site.tar.gz.sha256 \
+            --target "$GITHUB_SHA" \
+            --latest \
+            --title "deployment ${GITHUB_SHA::7}" \
+            --notes "validated production build"
