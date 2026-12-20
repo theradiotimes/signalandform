@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/install_release.py - install a staged static site in an isolated release root
+"""scripts/deploy/install_release.py - install a staged static site in an isolated release root
 
 this version intentionally has no production mode
 all writes are confined to explicitly supplied sandbox root resolved under /tmp or /var/tmp
