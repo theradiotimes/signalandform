@@ -1,62 +1,113 @@
+
 {% extends "base.html" %}
 
 {% block content %}
 <section class="hero">
     <div class="eyebrow">
-        Independent digital collection / Est. 2026
+        Independent digital exhibition / Est. 2026
     </div>
 
     <h1>Technology<br>leaves traces.</h1>
 
     <p>
-        An archive of machines, ideas and objects
-        from the history of computing, communication
-        and electronic culture.
+        Behind every digital system is a physical history —
+        machines, materials, tools and the people who worked with them.
     </p>
 
     <a class="text-link" href="/collections/">
-        Explore the collection &rarr;
+        Explore the collections &nearr;
     </a>
 </section>
 
-<section class="section">
-    <div class="eyebrow">From the collection / {{ exhibit.id }}</div>
+<section class="kinetic" aria-label="Material traces">
+    <div class="kinetic-meta">
+        <span class="eyebrow">01 / Material traces</span>
+        <span class="metadata">Scroll to explore</span>
+    </div>
 
-    {% if exhibit.image %}
-    <figure>
-        <img src="{{ exhibit.image }}"
-             alt="{{ exhibit.alt }}"
-             width="{{ exhibit.width }}"
-             height="{{ exhibit.height }}">
-        <figcaption>
-            {{ exhibit.credit }}
-            <a href="{{ exhibit.source }}">Source</a> /
-            <a href="{{ exhibit.license_url }}">{{ exhibit.license }}</a>
-        </figcaption>
-    </figure>
-    {% endif %}
+    <div class="kinetic-stage" aria-hidden="true">
+        <svg class="signal-lines" viewBox="0 0 1000 600" preserveAspectRatio="none" aria-hidden="true">
+            <path class="signal-path" pathLength="100" d="M 40 95 H 590 V 205 H 930" />
+            <path class="signal-path" pathLength="100" d="M 920 255 H 670 V 360 H 100" />
+            <path class="signal-path" pathLength="100" d="M 130 405 V 520 H 760 V 565 H 950" />
+        </svg>
+        <span class="kinetic-word kinetic-object">OBJECT</span>
+        <span class="kinetic-word kinetic-signal">SIGNAL</span>
+        <span class="kinetic-word kinetic-memory">MEMORY</span>
+        <span class="kinetic-word kinetic-form">FORM.</span>
+    </div>
 
-    <div class="metadata">{{ exhibit.period }} / {{ exhibit.category }}</div>
-
-    <h2>{{ exhibit.title }}</h2>
-
-    <p>{{ exhibit.summary }}</p>
-
-    <a class="text-link" href="/collections/">
-        Read the story &rarr;
-    </a>
+    <div class="kinetic-footer">
+        <span class="metadata">THE PHYSICAL SIDE OF COMPUTING</span>
+        <span class="metadata">S&F / 001</span>
+    </div>
 </section>
 
-<section class="section">
-    <div class="eyebrow">About the archive</div>
+<section class="editorial-reveal" aria-labelledby="editorial-title">
+    <div class="editorial-heading">
+        <span class="eyebrow">02 / The material world</span>
+        <span class="metadata">S&F — Statement</span>
+    </div>
 
-    <h2>A collection in progress.</h2>
+    <h2 id="editorial-title" class="editorial-title">
+        <span class="editorial-line">A machine</span>
+        <span class="editorial-line editorial-muted">is never</span>
+        <span class="editorial-line">
+            just an <em>idea.</em>
+        </span>
+    </h2>
 
-    <p>
-        Signal &amp; Form is a small, independent project
-        about the history of technology.
-        The collection grows one object at a time.
-        No advertising, no subscriptions, no paywalls.
-    </p>
+    <div class="editorial-bottom">
+        <div class="editorial-description">
+            <span class="editorial-rule"></span>
+            <p>
+                It has weight. It takes space. It wears out.
+                Its history survives in objects, photographs
+                and records.
+            </p>
+        </div>
+    </div>
+
+    <div class="metadata editorial-index">
+        MATERIAL HISTORY / 001
+    </div>
+</section>
+
+<section class="archive-entrance" aria-labelledby="archive-title">
+    <a class="archive-entrance-link" href="/collections/">
+        <div class="archive-entrance-meta">
+            <span class="eyebrow">03 / The archive</span>
+            <span class="metadata">Open collection / 2026</span>
+        </div>
+
+        <div class="archive-entrance-content">
+            <div class="archive-entrance-heading">
+                <h2 id="archive-title">
+                    ENTER THE<br>
+                    <span>ARCHIVE.</span>
+                </h2>
+
+                <span class="archive-entrance-arrow"
+                      aria-hidden="true">&nearr;</span>
+            </div>
+
+            <div class="archive-entrance-description">
+                <p>
+                    Explore the objects, machines and photographs
+                    that document the physical history of computing.
+                </p>
+
+                <span class="archive-entrance-action">
+                    View collections
+                    <span aria-hidden="true">&rarr;</span>
+                </span>
+            </div>
+        </div>
+
+        <div class="archive-entrance-footer">
+            <span class="metadata">SIGNAL &amp; FORM</span>
+            <span class="metadata">ACCESS / 001</span>
+        </div>
+    </a>
 </section>
 {% endblock %}

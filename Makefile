@@ -16,6 +16,8 @@ verify: build
 	test -s build/assets/reveal.js
 	test -s build/collections/early-computing/index.html
 	test -s build/assets/images/first-computer-bug-1947.webp
+	test -s build/assets/kinetic.js
+	test -s build/assets/viewer.js
 
 check: test verify
 

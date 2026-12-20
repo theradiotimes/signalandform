@@ -12,9 +12,15 @@
 </section>
 
 {% for collection in collections %}
-<section class="section">
-    <div class="eyebrow">
-        {{ collection.id }} / {{ collection.title }}
+<section class="section collection-section">
+    <div class="collection-heading">
+        <span class="eyebrow">
+            Collection / {{ collection.id }}
+        </span>
+
+        <span class="metadata">
+            {{ collection.exhibits | length }} archival records
+        </span>
     </div>
 
     <a class="collection-card"
@@ -40,7 +46,8 @@
             <p>{{ collection.summary }}</p>
 
             <span class="collection-action">
-                Explore collection &nearr;
+                Explore collection
+                <span aria-hidden="true">&nearr;</span>
             </span>
         </div>
     </a>

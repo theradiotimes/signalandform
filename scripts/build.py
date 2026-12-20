@@ -12,6 +12,14 @@ ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build"
 TEMPLATES = ROOT / "templates"
 STATIC = ROOT / "static"
+STYLES = ROOT / "styles"
+STYLE_FILES = (
+    "base.css",
+    "home.css",
+    "collections.css",
+    "exhibits.css",
+    "motion.css",
+)
 DATA = ROOT / "app" / "exhibits.json"
 COLLECTIONS_DATA = ROOT / "app" / "collections.json"
 
@@ -26,6 +34,22 @@ def render_page(env, template, destination, **context):
     output.write_text(html, encoding="utf-8")
 
     print(f"[OK] {destination}")
+
+
+def build_styles():
+    css = []
+
+    for filename in STYLE_FILES:
+        path = STYLES / filename
+        content = path.read_text(encoding="utf-8").strip()
+
+        if content:
+            css.append(content)
+
+    output = BUILD / "assets" / "style.css"
+    output.write_text("\n\n".join(css) + "\n", encoding="utf-8")
+
+    print("[OK] assets/style.css")
 
 
 def main():
@@ -68,6 +92,8 @@ def main():
             "*.pyc",
         ),
     )
+
+    build_styles()
 
     exhibit = exhibits[0]
 
