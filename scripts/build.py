@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
+"""scripts/build.py - build static Signal & Form website"""
 
 import json
 import shutil
 from pathlib import Path
 
-from jinja2 import Environment, FileSystemLoader
-from jinja2 import StrictUndefined, select_autoescape
-
+from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build"
@@ -26,7 +25,10 @@ COLLECTIONS_DATA = ROOT / "app" / "collections.json"
 MAX_BUILD_SIZE = 20 * 1024 * 1024
 
 
-def render_page(env, template, destination, **context):
+def render_page(
+    env: Environment, template: str, destination: str, **context: object
+) -> None:
+    """render jinja2 template + write html result into file"""
     output = BUILD / destination
     output.parent.mkdir(parents=True, exist_ok=True)
 
@@ -36,7 +38,8 @@ def render_page(env, template, destination, **context):
     print(f"[OK] {destination}")
 
 
-def build_styles():
+def build_styles() -> None:
+    """combine CSS module into prod stylesheet"""
     css = []
 
     for filename in STYLE_FILES:
@@ -52,7 +55,8 @@ def build_styles():
     print("[OK] assets/style.css")
 
 
-def main():
+def main() -> None:
+    """build static exhibit + validate total size"""
     exhibits = json.loads(DATA.read_text(encoding="utf-8"))
     collections = json.loads(COLLECTIONS_DATA.read_text(encoding="utf-8"))
     exhibits_by_id = {exhibit["id"]: exhibit for exhibit in exhibits}
@@ -61,10 +65,12 @@ def main():
     for collection in collections:
         first_exhibit_id = collection["exhibits"][0]
 
-        collection_cards.append({
-            **collection,
-            "cover": exhibits_by_id[first_exhibit_id],
-        })
+        collection_cards.append(
+            {
+                **collection,
+                "cover": exhibits_by_id[first_exhibit_id],
+            }
+        )
 
     if not exhibits:
         raise ValueError("The collection is empty.")
@@ -119,8 +125,7 @@ def main():
 
     for collection in collections:
         collection_exhibits = [
-            exhibits_by_id[exhibit_id]
-            for exhibit_id in collection["exhibits"]
+            exhibits_by_id[exhibit_id] for exhibit_id in collection["exhibits"]
         ]
 
         render_page(

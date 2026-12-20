@@ -1,6 +1,6 @@
 [project]
 name = "SignalAndForm"
-version = "0.1.0"
+version = "0.3.0"
 description = "Digital exhibition exploring the material history of IT through acrhival photo"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -11,3 +11,46 @@ dependencies = [
 
 [tool.uv]
 package = false
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    "pre-commit>=4.7.0",
+    "ruff>=0.17.8",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+src = ["scripts", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E4",     # import and basic style errors
+    "E7",     # statement style errors
+    "E9",     # syntax errors
+    "F",      # pyflakes
+    "I",      # import sorting
+    "B",      # bugbear: likely bugs
+    "UP",     # modern py syntax
+    "ANN",    # annotations
+    "D",      # docstrings
+]
+ignore = ["D403", "D415"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+show_error_codes = true
+warn_unused_configs = true
+explicit_package_bases = true
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*.py" = ["D102"]

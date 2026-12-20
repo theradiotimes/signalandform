@@ -1,3 +1,5 @@
+"""tests/test_build.py - tests for static site generation"""
+
 import json
 import tempfile
 import unittest
@@ -6,27 +8,21 @@ from unittest.mock import patch
 
 from scripts import build
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestBuild(unittest.TestCase):
+    """verify static site generation"""
 
-    def test_collection_pages_contain_all_exhibits(self):
+    def test_collection_pages_contain_all_exhibits(self) -> None:
         collections = json.loads(
-            (ROOT / "app" / "collections.json").read_text(
-                encoding="utf-8"
-            )
+            (ROOT / "app" / "collections.json").read_text(encoding="utf-8")
         )
         exhibits = json.loads(
-            (ROOT / "app" / "exhibits.json").read_text(
-                encoding="utf-8"
-            )
+            (ROOT / "app" / "exhibits.json").read_text(encoding="utf-8")
         )
 
-        exhibits_by_id = {
-            exhibit["id"]: exhibit for exhibit in exhibits
-        }
+        exhibits_by_id = {exhibit["id"]: exhibit for exhibit in exhibits}
 
         with tempfile.TemporaryDirectory() as directory:
             with patch.object(build, "BUILD", Path(directory)):
@@ -51,19 +47,15 @@ class TestBuild(unittest.TestCase):
                             self.assertIn(exhibit["image"], html)
                             self.assertIn(exhibit["source"], html)
 
-    def test_main_pages_are_generated(self):
+    def test_main_pages_are_generated(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             with patch.object(build, "BUILD", Path(directory)):
                 build.main()
 
-                self.assertTrue(
-                    (Path(directory) / "index.html").is_file()
-                )
-                self.assertTrue(
-                    (Path(directory) / "collections/index.html").is_file()
-                )
+                self.assertTrue((Path(directory) / "index.html").is_file())
+                self.assertTrue((Path(directory) / "collections/index.html").is_file())
 
-    def test_build_excludes_system_files(self):
+    def test_build_excludes_system_files(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             with patch.object(build, "BUILD", Path(directory)):
                 build.main()

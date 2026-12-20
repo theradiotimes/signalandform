@@ -1,3 +1,4 @@
+"""tests/test_styles.py - tests for CSS compilation"""
 
 import tempfile
 import unittest
@@ -8,7 +9,9 @@ from scripts import build
 
 
 class TestStyles(unittest.TestCase):
-    def test_styles_are_combined_in_order(self):
+    """verify css compilation and module order"""
+
+    def test_styles_are_combined_in_order(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             styles = root / "styles"
@@ -20,9 +23,7 @@ class TestStyles(unittest.TestCase):
 
             for filename in build.STYLE_FILES:
                 content = f"/* {filename} */"
-                (styles / filename).write_text(
-                    content, encoding="utf-8"
-                )
+                (styles / filename).write_text(content, encoding="utf-8")
                 expected_parts.append(content)
 
             with (
@@ -31,14 +32,12 @@ class TestStyles(unittest.TestCase):
             ):
                 build.build_styles()
 
-            result = (
-                output / "assets" / "style.css"
-            ).read_text(encoding="utf-8")
+            result = (output / "assets" / "style.css").read_text(encoding="utf-8")
 
             expected = "\n\n".join(expected_parts) + "\n"
             self.assertEqual(result, expected)
 
-    def test_empty_styles_are_ignored(self):
+    def test_empty_styles_are_ignored(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             styles = root / "styles"
@@ -47,9 +46,7 @@ class TestStyles(unittest.TestCase):
             (output / "assets").mkdir(parents=True)
 
             for filename in build.STYLE_FILES:
-                (styles / filename).write_text(
-                    "", encoding="utf-8"
-                )
+                (styles / filename).write_text("", encoding="utf-8")
 
             (styles / "base.css").write_text(
                 "body { margin: 0; }",
@@ -62,9 +59,7 @@ class TestStyles(unittest.TestCase):
             ):
                 build.build_styles()
 
-            result = (
-                output / "assets" / "style.css"
-            ).read_text(encoding="utf-8")
+            result = (output / "assets" / "style.css").read_text(encoding="utf-8")
 
             self.assertEqual(result, "body { margin: 0; }\n")
 
