@@ -1,0 +1,19 @@
+@import url("/assets/style.css");
+
+/* react editorial reveal */
+@media (prefers-reduced-motion: no-preference) {
+  .editorial-title.reveal .editorial-line {
+    transform: translateY(36px);
+    transition:
+      opacity 1100ms ease,
+      transform 1100ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .editorial-title.reveal .editorial-line:nth-child(2) {
+    transition-delay: 350ms;
+  }
+
+  .editorial-title.reveal .editorial-line:nth-child(3) {
+    transition-delay: 700ms;
+  }
+}
