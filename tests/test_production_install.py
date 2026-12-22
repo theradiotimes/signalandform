@@ -1,6 +1,7 @@
 """tests/test_production_install.py - exercise the fixed-path production switch in temporary sandbox only"""
 
 import importlib.util
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -62,8 +63,26 @@ class TestProductionInstall(unittest.TestCase):
         self.assertFalse((self.releases / ("a" * 40)).exists())
 
     def test_install_and_repeat(self) -> None:
+        """install a release with readable permissions and verify idempotency"""
         self.assertIn("DEPLOY OK", installer.apply(TAG, dry_run=False))
-        self.assertEqual(self.live.resolve().name, "a" * 40)
+
+        target = self.releases / ("a" * 40)
+
+        self.assertEqual(self.live.resolve(), target.resolve())
+        self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o755)
+        self.assertEqual(
+            stat.S_IMODE((target / "index.html").stat().st_mode),
+            0o644,
+        )
+        self.assertEqual(
+            stat.S_IMODE((target / "assets").stat().st_mode),
+            0o755,
+        )
+        self.assertEqual(
+            stat.S_IMODE((target / "assets" / "style.css").stat().st_mode),
+            0o644,
+        )
+
         self.assertEqual(installer.apply(TAG, dry_run=False), "ALREADY LIVE")
 
     def test_modified_staged_content_is_rejected(self) -> None:

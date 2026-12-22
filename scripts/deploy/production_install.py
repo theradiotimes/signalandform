@@ -8,12 +8,14 @@ privileged service, not an unrestricted recurring root shell
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import shutil
 import stat
 import tempfile
 from pathlib import Path
+from urllib.request import Request, urlopen
 
 LIVE = Path("/var/www/signalandform")
 RELEASES = Path("/var/www/signalandform-releases")
@@ -138,6 +140,7 @@ def apply(tag: str, *, dry_run: bool) -> str:
                     raise ValueError(f"Staged source changed: {relative}")
             if source_hashes(temporary) != hashes:
                 raise ValueError("Staged source changed during copy")
+            temporary.chmod(0o755)
             os.rename(temporary, target)
         finally:
             if temporary.exists():
@@ -157,15 +160,46 @@ def apply(tag: str, *, dry_run: bool) -> str:
     return f"DEPLOY OK: {previous.name} -> {target.name}"
 
 
+def latest_tag() -> str:
+    """get latest published release tag from github"""
+    url = "https://api.github.com/repos/theradiotimes/signalandform/releases/latest"
+    request = Request(
+        url,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "signalandform-deploy",
+        },
+    )
+
+    with urlopen(request, timeout=15) as response:
+        release = json.load(response)
+
+    if not isinstance(release, dict):
+        raise ValueError("Invalid GitHub release response")
+
+    tag = release.get("tag_name")
+    if not isinstance(tag, str) or not RELEASE_ID.fullmatch(tag):
+        raise ValueError("Unexpected GitHub release tag")
+
+    return tag
+
+
 def main() -> None:
-    """accept only release tag and explicit dry-run or apply mode"""
+    """validate and install explicitly selected or latest release"""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tag", required=True)
+
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--tag")
+    source.add_argument("--latest", action="store_true")
+
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--apply", action="store_true")
+
     args = parser.parse_args()
-    print(apply(args.tag, dry_run=args.dry_run))
+    tag = latest_tag() if args.latest else args.tag
+
+    print(apply(tag, dry_run=args.dry_run))
 
 
 if __name__ == "__main__":
