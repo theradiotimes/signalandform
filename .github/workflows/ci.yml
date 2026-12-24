@@ -185,3 +185,42 @@ jobs:
 
           echo "Delivery verified in: $stage/site"
           REMOTE
+
+      - name: prepare readable release
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ssh \
+            -i "$HOME/.ssh/deploy_key" \
+            -p "$DEPLOY_PORT" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "bash -s -- '${GITHUB_RUN_ID}' '${GITHUB_RUN_ATTEMPT}'" <<'REMOTE'
+          set -euo pipefail
+
+          stage="$HOME/signalandform-staging/$1-$2/site"
+          releases="/var/www/signalandform-live/releases"
+          release="$releases/$1-$2"
+
+          if [[ ! -d "$stage" ]]; then
+            echo "ERROR: Verified staging directory not found: $stage" >&2
+            exit 1
+          fi
+
+          install -d -m 755 "$releases"
+
+          echo "Preparing release: $release"
+          mkdir "$release"
+          cp -R "$stage/." "$release/"
+
+          echo "Setting read permissions"
+          chmod -R a+rX "$release"
+
+          echo "Comparing release with verified staging"
+          diff -rq "$stage" "$release"
+
+          echo "Release prepared: $release"
+          REMOTE
