@@ -2,22 +2,22 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/react]
   pull_request:
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  build:
+  check:
     runs-on: ubuntu-latest
 
     steps:
-      - name: check repository
+      - name: checkout repository
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -35,66 +35,194 @@ jobs:
       - name: scan secrets
         run: gitleaks git --redact .
 
-      - name: install uv
-        uses: astral-sh/setup-uv@v7
+      - name: setup Node.js
+        uses: actions/setup-node@v7
         with:
-          enable-cache: true
+          node-version: '26.12.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
-      - name: Run checks
+      - name: install dependencies
+        run: make install
+
+      - name: check React site
         run: make check
 
-
-      - name: package verified build
-        if: github.event_name == 'push'
+      - name: package verified site
         run: |
-          tar -czf site.tar.gz -C build .
+          tar -czf site.tar.gz -C frontend/dist .
           sha256sum site.tar.gz > site.tar.gz.sha256
 
-      - name: upload build artifact
-        if: github.event_name == 'push'
-        uses: actions/upload-artifact@v4
+      - name: upload site artifact
+        uses: actions/upload-artifact@v7
         with:
-          name: signalandform-site
+          name: signalandform-react-site
           path: |
             site.tar.gz
             site.tar.gz.sha256
           if-no-files-found: error
+          retention-days: 7
 
-  publish:
-    needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  stage-delivery:
+    name: test delivery to nexus
+    needs: check
+    if: >-
+      github.event_name == 'push' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/react')
     runs-on: ubuntu-latest
 
-    permissions:
-      contents: write
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
 
     steps:
-      - name: download verified build
-        uses: actions/download-artifact@v4
+      - name: download verified artifact
+        uses: actions/download-artifact@v8
         with:
-          name: signalandform-site
+          name: signalandform-react-site
+          path: artifact
 
-      - name: verify current main
+      - name: configure SSH
+        shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
         run: |
-          CURRENT_SHA="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')"
+          set -euo pipefail
 
-          if [[ "$CURRENT_SHA" != "$GITHUB_SHA" ]]; then
-            echo "::error::This commit is no longer the current main"
+          for variable in \
+            DEPLOY_HOST \
+            DEPLOY_PORT \
+            DEPLOY_USER \
+            DEPLOY_SSH_KEY \
+            DEPLOY_KNOWN_HOSTS
+          do
+            if [[ -z "${!variable}" ]]; then
+              echo "::error::Missing GitHub secret: $variable"
+              exit 1
+            fi
+          done
+
+          install -d -m 700 "$HOME/.ssh"
+
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
+
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+      - name: create staging directory
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ssh \
+            -i "$HOME/.ssh/deploy_key" \
+            -p "$DEPLOY_PORT" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "umask 077; mkdir -p \"\$HOME/signalandform-staging\" && mkdir \"\$HOME/signalandform-staging/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\""
+
+      - name: transfer archive
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          scp \
+            -i "$HOME/.ssh/deploy_key" \
+            -P "$DEPLOY_PORT" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 \
+            artifact/site.tar.gz \
+            artifact/site.tar.gz.sha256 \
+            "$DEPLOY_USER@$DEPLOY_HOST:signalandform-staging/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}/"
+
+      - name: verify delivered site
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ssh \
+            -i "$HOME/.ssh/deploy_key" \
+            -p "$DEPLOY_PORT" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "bash -s -- '${GITHUB_RUN_ID}' '${GITHUB_RUN_ATTEMPT}'" <<'REMOTE'
+          set -euo pipefail
+
+          stage="$HOME/signalandform-staging/$1-$2"
+
+          cd "$stage"
+
+          echo "Checking delivered archive checksum"
+          sha256sum -c site.tar.gz.sha256
+
+          echo "Extracting site into staging"
+          mkdir site
+          tar -xzf site.tar.gz -C site
+
+          echo "Checking required files"
+          for file in \
+            index.html \
+            collections/index.html \
+            collections/early-computing/index.html \
+            assets/images/eniac-1971.webp \
+            assets/images/first-computer-bug-1947.webp \
+            assets/favicon.svg \
+            robots.txt
+          do
+            if [[ ! -s "site/$file" ]]; then
+              echo "ERROR: Required file is missing or empty: $file" >&2
+              exit 1
+            fi
+
+            echo "OK: $file"
+          done
+
+          echo "Delivery verified in: $stage/site"
+          REMOTE
+
+      - name: prepare readable release
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ssh \
+            -i "$HOME/.ssh/deploy_key" \
+            -p "$DEPLOY_PORT" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "bash -s -- '${GITHUB_RUN_ID}' '${GITHUB_RUN_ATTEMPT}'" <<'REMOTE'
+          set -euo pipefail
+
+          stage="$HOME/signalandform-staging/$1-$2/site"
+          releases="/var/www/signalandform-live/releases"
+          release="$releases/$1-$2"
+
+          if [[ ! -d "$stage" ]]; then
+            echo "ERROR: Verified staging directory not found: $stage" >&2
             exit 1
           fi
 
-      - name: publish deployment release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh release create "deploy-${GITHUB_SHA}" \
-            site.tar.gz \
-            site.tar.gz.sha256 \
-            --target "$GITHUB_SHA" \
-            --latest \
-            --title "deployment ${GITHUB_SHA::7}" \
-            --notes "validated production build"
+          install -d -m 755 "$releases"
+
+          echo "Preparing release: $release"
+          mkdir "$release"
+          cp -R "$stage/." "$release/"
+
+          echo "Setting read permissions"
+          chmod -R a+rX "$release"
+
+          echo "Comparing release with verified staging"
+          diff -rq "$stage" "$release"
+
+          echo "Release prepared: $release"
+          REMOTE
