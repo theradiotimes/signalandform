@@ -1,5 +1,5 @@
 import './App.css'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useKinetic } from './useKinetic'
 import { CollectionsPage } from './CollectionsPage'
 import { Link, NavLink, Route, Routes } from 'react-router'
@@ -11,7 +11,7 @@ function Header() {
     <header className="site-header">
       <Link className="brand" to="/">SIGNAL &amp; FORM</Link>
       <nav aria-label="Main navigation">
-        <NavLink to="/" end>Index</NavLink>
+        <NavLink to="/" end>Home</NavLink>
         <NavLink to="/collections/">Collections</NavLink>
       </nav>
     </header>
@@ -25,7 +25,15 @@ function Hero() {
         Independent digital exhibition / Est. 2026
       </div>
 
-      <h1>Technology<br />leaves traces.</h1>
+      <h1 className="hero-title" aria-label="Technology leaves traces.">
+        <span className="hero-title-line" aria-hidden="true">
+          <span>Technology</span>
+        </span>
+
+        <span className="hero-title-line" aria-hidden="true">
+          <span>leaves traces.</span>
+        </span>
+      </h1>
 
       <p>
         Behind every digital system is a physical history —
@@ -36,6 +44,84 @@ function Hero() {
         Explore the collections ↗
       </a>
     </section>
+  )
+}
+
+interface ArchiveDecodeProps {
+  text: string
+}
+
+function ArchiveDecode({ text }: ArchiveDecodeProps) {
+  const elementRef = useRef<HTMLSpanElement>(null)
+  const [displayText, setDisplayText] = useState(text)
+
+  useEffect(() => {
+    const element = elementRef.current
+
+    if (
+      !element ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      !('IntersectionObserver' in window)
+    ) {
+      return
+    }
+
+    const characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+    const duration = 700
+    let timer: number | undefined
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return
+
+        observer.disconnect()
+
+        const start = performance.now()
+
+        timer = window.setInterval(() => {
+          const progress = Math.min(
+            (performance.now() - start) / duration,
+            1,
+          )
+
+          if (progress === 1) {
+            setDisplayText(text)
+            window.clearInterval(timer)
+            return
+          }
+
+          const resolvedCount = Math.floor(text.length * progress)
+
+          const nextText = Array.from(text, (character, index) => {
+            if (index < resolvedCount || !/[A-Z0-9]/.test(character)) {
+              return character
+            }
+
+            return characters[
+              Math.floor(Math.random() * characters.length)
+            ]
+          }).join('')
+
+          setDisplayText(nextText)
+        }, 50)
+      },
+      {
+        threshold: 0.5,
+      },
+    )
+
+    observer.observe(element)
+
+    return () => {
+      observer.disconnect()
+      window.clearInterval(timer)
+    }
+  }, [text])
+
+  return (
+    <span ref={elementRef} className="metadata" aria-label={text}>
+      <span aria-hidden="true">{displayText}</span>
+    </span>
   )
 }
 
@@ -79,8 +165,8 @@ function MaterialTraces() {
       </div>
 
       <div className="kinetic-footer">
-        <span className="metadata">THE PHYSICAL SIDE OF COMPUTING</span>
-        <span className="metadata">S&amp;F / 001</span>
+        <ArchiveDecode text="THE PHYSICAL SIDE OF COMPUTING" />
+        <ArchiveDecode text="S&F / 001" />
       </div>
     </section>
   )
@@ -163,8 +249,40 @@ function EditorialStatement() {
 }
 
 function ArchiveEntrance() {
+  const sectionRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const section = sectionRef.current
+
+    if (
+      !section ||
+      !window.matchMedia('(hover: none)').matches ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      !('IntersectionObserver' in window)
+    ) {
+      return
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return
+
+        section.classList.add('is-visible')
+        observer.disconnect()
+      },
+      {
+        threshold: 0.2,
+      },
+    )
+
+    observer.observe(section)
+
+    return () => observer.disconnect()
+  }, [])
+
   return (
     <section
+      ref={sectionRef}
       className="archive-entrance"
       aria-labelledby="archive-title"
     >

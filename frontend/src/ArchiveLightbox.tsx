@@ -31,12 +31,41 @@ export function ArchiveLightbox({ exhibit, onClose }: Props) {
   })
 
   const viewportRef = useRef<HTMLDivElement>(null)
+  const imageRef = useRef<HTMLImageElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
-  const dragRef = useRef<{
-    pointerId: number
-    x: number
-    y: number
-  } | null>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const pointersRef = useRef(
+    new Map<number, { x: number; y: number }>(),
+  )
+
+    function constrainView(next: View): View {
+    const viewport = viewportRef.current
+    const image = imageRef.current
+
+    if (!viewport || !image || next.scale <= MIN_SCALE) {
+      return {
+        scale: next.scale,
+        x: 0,
+        y: 0,
+      }
+    }
+
+    const maxX = Math.max(
+      0,
+      (image.clientWidth * next.scale - viewport.clientWidth) / 2,
+    )
+
+    const maxY = Math.max(
+      0,
+      (image.clientHeight * next.scale - viewport.clientHeight) / 2,
+    )
+
+    return {
+      ...next,
+      x: clamp(next.x, -maxX, maxX),
+      y: clamp(next.y, -maxY, maxY),
+    }
+  }
 
   useEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null
@@ -52,14 +81,14 @@ export function ArchiveLightbox({ exhibit, onClose }: Props) {
       }
 
       if (event.key === 'Tab') {
-        const buttons = Array.from(
-          document.querySelectorAll<HTMLButtonElement>(
-            '.archive-lightbox button:not(:disabled)',
-          ),
+        const focusableElements = Array.from(
+          dialogRef.current?.querySelectorAll<HTMLElement>(
+            'button:not(:disabled), a[href]',
+          ) ?? [],
         )
 
-        const first = buttons[0]
-        const last = buttons[buttons.length - 1]
+        const first = focusableElements[0]
+        const last = focusableElements[focusableElements.length - 1]
 
         if (!first || !last) return
 
@@ -112,11 +141,11 @@ export function ArchiveLightbox({ exhibit, onClose }: Props) {
 
         const ratio = scale / previous.scale
 
-        return {
+        return constrainView({
           scale,
           x: cursorX - (cursorX - previous.x) * ratio,
           y: cursorY - (cursorY - previous.y) * ratio,
-        }
+        })
       })
     }
 
@@ -139,9 +168,25 @@ export function ArchiveLightbox({ exhibit, onClose }: Props) {
 
       return scale === 1
         ? { scale: 1, x: 0, y: 0 }
-        : { ...previous, scale }
+        : constrainView({ ...previous, scale })
     })
   }
+
+    useEffect(() => {
+    const viewport = viewportRef.current
+
+    if (!viewport) return
+
+    const observer = new ResizeObserver(() => {
+      setView((previous) => constrainView(previous))
+    })
+
+    observer.observe(viewport)
+
+    return () => {
+      observer.disconnect()
+    }
+  }, [])
 
   function reset() {
     setView({ scale: 1, x: 0, y: 0 })
@@ -152,46 +197,103 @@ export function ArchiveLightbox({ exhibit, onClose }: Props) {
       return
     }
 
-    if (view.scale <= 1) return
-
-    dragRef.current = {
-      pointerId: event.pointerId,
+    pointersRef.current.set(event.pointerId, {
       x: event.clientX,
       y: event.clientY,
-    }
+    })
 
     event.currentTarget.setPointerCapture(event.pointerId)
   }
 
   function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
-    const drag = dragRef.current
+    const pointers = pointersRef.current
+    const oldPoint = pointers.get(event.pointerId)
 
-    if (!drag || drag.pointerId !== event.pointerId) return
+    if (!oldPoint) return
 
-    const dx = event.clientX - drag.x
-    const dy = event.clientY - drag.y
+    const before = Array.from(pointers.values()).slice(0, 2)
 
-    dragRef.current = {
-      ...drag,
+    pointers.set(event.pointerId, {
       x: event.clientX,
       y: event.clientY,
+    })
+
+    const after = Array.from(pointers.values()).slice(0, 2)
+
+    if (before.length === 2 && after.length === 2) {
+      const oldDistance = Math.hypot(
+        before[0].x - before[1].x,
+        before[0].y - before[1].y,
+      )
+
+      const newDistance = Math.hypot(
+        after[0].x - after[1].x,
+        after[0].y - after[1].y,
+      )
+
+      if (oldDistance === 0) return
+
+      const rect = event.currentTarget.getBoundingClientRect()
+
+      const oldCenterX =
+        (before[0].x + before[1].x) / 2 -
+        rect.left -
+        rect.width / 2
+
+      const oldCenterY =
+        (before[0].y + before[1].y) / 2 -
+        rect.top -
+        rect.height / 2
+
+      const newCenterX =
+        (after[0].x + after[1].x) / 2 -
+        rect.left -
+        rect.width / 2
+
+      const newCenterY =
+        (after[0].y + after[1].y) / 2 -
+        rect.top -
+        rect.height / 2
+
+      setView((previous) => {
+        const scale = clamp(
+          previous.scale * (newDistance / oldDistance),
+          MIN_SCALE,
+          MAX_SCALE,
+        )
+
+        const ratio = scale / previous.scale
+
+        return constrainView({
+          scale,
+          x: newCenterX - (oldCenterX - previous.x) * ratio,
+          y: newCenterY - (oldCenterY - previous.y) * ratio,
+        })
+      })
+
+      return
     }
 
-    setView((previous) => ({
-      ...previous,
-      x: previous.x + dx,
-      y: previous.y + dy,
-    }))
+    if (pointers.size === 1) {
+      const dx = event.clientX - oldPoint.x
+      const dy = event.clientY - oldPoint.y
+
+      setView((previous) =>
+        constrainView({
+          ...previous,
+          x: previous.x + dx,
+          y: previous.y + dy,
+        }),
+      )
+    }
   }
 
   function handlePointerEnd(event: PointerEvent<HTMLDivElement>) {
-    if (dragRef.current?.pointerId === event.pointerId) {
-      dragRef.current = null
-    }
+    pointersRef.current.delete(event.pointerId)
   }
-
   return (
     <div
+      ref={dialogRef}
       className="archive-lightbox"
       role="dialog"
       aria-modal="true"
@@ -250,8 +352,10 @@ export function ArchiveLightbox({ exhibit, onClose }: Props) {
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
+        onLostPointerCapture={handlePointerEnd}
       >
         <img
+          ref={imageRef}
           src={exhibit.image}
           alt={exhibit.alt}
           draggable={false}
