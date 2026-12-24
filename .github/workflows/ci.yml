@@ -47,3 +47,18 @@ jobs:
 
       - name: check React site
         run: make check
+
+      - name: package verified site
+        run: |
+          tar -czf site.tar.gz -C frontend/dist .
+          sha256sum site.tar.gz > site.tar.gz.sha256
+
+      - name: upload site artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: signalandform-react-site
+          path: |
+            site.tar.gz
+            site.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 7
