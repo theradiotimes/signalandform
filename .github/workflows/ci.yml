@@ -226,3 +226,60 @@ jobs:
 
           echo "Release prepared: $release"
           REMOTE
+
+      - name: test release switch and rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          
+          ssh \
+            -i "$HOME/.ssh/deploy_key" \
+            -p "$DEPLOY_PORT" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "bash -s -- '${GITHUB_RUN_ID}' '${GITHUB_RUN_ATTEMPT}'" <<'REMOTE'
+          set -euo pipefail
+          
+          base="/var/www/signalandform-live"
+          release="$base/releases/$1-$2"
+          previous="$(readlink -f "$base/current")"
+          probe="$base/.switch-test-$1-$2"
+          
+          if [[ ! -d "$release" ]]; then
+            echo "ERROR: Prepared release not found: $release" >&2
+            exit 1
+          fi
+          
+          if [[ ! -d "$previous" ]]; then
+            echo "ERROR: Current release not found: $previous" >&2
+            exit 1
+          fi
+          
+          mkdir "$probe"
+          
+          echo "Creating test link to current release"
+          ln -s "$previous" "$probe/current"
+          
+          echo "Switching test link to new release"
+          ln -s "$release" "$probe/next"
+          mv -Tf "$probe/next" "$probe/current"
+          
+          if [[ "$(readlink -f "$probe/current")" != "$release" ]]; then
+            echo "ERROR: Test switch failed" >&2
+            exit 1
+          fi
+          
+          echo "Returning test link to previous release"
+          ln -s "$previous" "$probe/rollback"
+          mv -Tf "$probe/rollback" "$probe/current"
+          
+          if [[ "$(readlink -f "$probe/current")" != "$previous" ]]; then
+            echo "ERROR: Test rollback failed" >&2
+            exit 1
+          fi
+          
+          echo "Test switch and rollback succeeded"
+          echo "Live site was not changed"
+          REMOTE
