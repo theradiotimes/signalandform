@@ -1,4 +1,4 @@
-name: CI
+name: CI and deploy
 
 on:
   push:
@@ -9,15 +9,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: site-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  check:
+  site:
     runs-on: ubuntu-latest
 
     steps:
-      - name: checkout repository
+      - name: check repository
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -45,49 +45,25 @@ jobs:
       - name: install dependencies
         run: make install
 
-      - name: check React site
+      - name: check and build React site
         run: make check
 
-      - name: package verified site
+      - name: package site
+        if: github.event_name == 'push'
         run: |
           tar -czf site.tar.gz -C frontend/dist .
           sha256sum site.tar.gz > site.tar.gz.sha256
 
-      - name: upload site artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: signalandform-react-site
-          path: |
-            site.tar.gz
-            site.tar.gz.sha256
-          if-no-files-found: error
-          retention-days: 7
-
-  stage-delivery:
-    name: test delivery to nexus
-    needs: check
-    if: >-
-      github.event_name == 'push' &&
-      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/react')
-    runs-on: ubuntu-latest
-
-    env:
-      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-      DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
-      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-
-    steps:
-      - name: download verified artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: signalandform-react-site
-          path: artifact
-
-      - name: configure SSH
+      - name: deliver and deploy
+        if: github.event_name == 'push'
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
 
@@ -104,171 +80,40 @@ jobs:
             fi
           done
 
-          install -d -m 700 "$HOME/.ssh"
+          umask 077
+          ssh_dir="$RUNNER_TEMP/signalandform-ssh"
+          mkdir "$ssh_dir"
 
-          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
-          chmod 600 "$HOME/.ssh/deploy_key"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
 
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-          chmod 600 "$HOME/.ssh/known_hosts"
+          ssh_options=(
+            -i "$ssh_dir/key"
+            -o "Port=$DEPLOY_PORT"
+            -o "UserKnownHostsFile=$ssh_dir/known_hosts"
+            -o StrictHostKeyChecking=yes
+            -o BatchMode=yes
+            -o ConnectTimeout=15
+          )
 
-      - name: create staging directory
-        shell: bash
-        run: |
-          set -euo pipefail
+          target="$DEPLOY_USER@$DEPLOY_HOST"
+          stage="signalandform-staging/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
 
-          ssh \
-            -i "$HOME/.ssh/deploy_key" \
-            -p "$DEPLOY_PORT" \
-            -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes \
-            -o ConnectTimeout=15 \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
-            "umask 077; mkdir -p \"\$HOME/signalandform-staging\" && mkdir \"\$HOME/signalandform-staging/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\""
+          echo "Creating staging directory"
+          ssh "${ssh_options[@]}" "$target" \
+            "umask 077; mkdir -p \"\$HOME/signalandform-staging\" && mkdir \"\$HOME/$stage\""
 
-      - name: transfer archive
-        shell: bash
-        run: |
-          set -euo pipefail
+          echo "Transferring site archive"
+          scp "${ssh_options[@]}" \
+            site.tar.gz \
+            site.tar.gz.sha256 \
+            "$target:$stage/"
 
-          scp \
-            -i "$HOME/.ssh/deploy_key" \
-            -P "$DEPLOY_PORT" \
-            -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes \
-            -o ConnectTimeout=15 \
-            artifact/site.tar.gz \
-            artifact/site.tar.gz.sha256 \
-            "$DEPLOY_USER@$DEPLOY_HOST:signalandform-staging/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}/"
-
-      - name: verify delivered site
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          ssh \
-            -i "$HOME/.ssh/deploy_key" \
-            -p "$DEPLOY_PORT" \
-            -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes \
-            -o ConnectTimeout=15 \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
-            "bash -s -- '${GITHUB_RUN_ID}' '${GITHUB_RUN_ATTEMPT}'" <<'REMOTE'
-          set -euo pipefail
-
-          stage="$HOME/signalandform-staging/$1-$2"
-
-          cd "$stage"
-
-          echo "Checking delivered archive checksum"
-          sha256sum -c site.tar.gz.sha256
-
-          echo "Extracting site into staging"
-          mkdir site
-          tar -xzf site.tar.gz -C site
-
-          echo "Checking required files"
-          for file in \
-            index.html \
-            collections/index.html \
-            collections/early-computing/index.html \
-            assets/images/eniac-1971.webp \
-            assets/images/first-computer-bug-1947.webp \
-            assets/favicon.svg \
-            robots.txt
-          do
-            if [[ ! -s "site/$file" ]]; then
-              echo "ERROR: Required file is missing or empty: $file" >&2
-              exit 1
-            fi
-
-            echo "OK: $file"
-          done
-
-          echo "Delivery verified in: $stage/site"
-          REMOTE
-
-      - name: prepare readable release
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          ssh \
-            -i "$HOME/.ssh/deploy_key" \
-            -p "$DEPLOY_PORT" \
-            -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes \
-            -o ConnectTimeout=15 \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
-            "bash -s -- '${GITHUB_RUN_ID}' '${GITHUB_RUN_ATTEMPT}'" <<'REMOTE'
-          set -euo pipefail
-
-          stage="$HOME/signalandform-staging/$1-$2/site"
-          releases="/var/www/signalandform-live/releases"
-          release="$releases/$1-$2"
-
-          if [[ ! -d "$stage" ]]; then
-            echo "ERROR: Verified staging directory not found: $stage" >&2
-            exit 1
-          fi
-
-          install -d -m 755 "$releases"
-
-          echo "Preparing release: $release"
-          mkdir "$release"
-          cp -R "$stage/." "$release/"
-
-          echo "Setting read permissions"
-          chmod -R a+rX "$release"
-
-          echo "Comparing release with verified staging"
-          diff -rq "$stage" "$release"
-
-          echo "Release prepared: $release"
-          REMOTE
-
-      - name: prepare rollback test
-        if: github.ref == 'refs/heads/feature/react'
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          ssh \
-            -i "$HOME/.ssh/deploy_key" \
-            -p "$DEPLOY_PORT" \
-            -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes \
-            -o ConnectTimeout=15 \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
-            "bash -s -- '${GITHUB_RUN_ID}' '${GITHUB_RUN_ATTEMPT}'" <<'REMOTE'
-          set -euo pipefail
-
-          base="/var/www/signalandform-live"
-          probe="$base/.switch-test-$1-$2"
-          previous="$(readlink -f "$base/current")"
-
-          if [[ ! -d "$previous" ]]; then
-            echo "ERROR: Current release not found: $previous" >&2
-            exit 1
-          fi
-
-          mkdir "$probe"
-          ln -s "$previous" "$probe/current"
-          ln -s "$previous" "$probe/expected"
-
-          echo "Rollback test prepared: $probe"
-          REMOTE
-
-      - name: test activation rollback
-        id: rollback_trial
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/react'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
+          deployment_mode="staging"
 
           if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            deployment_mode="live"
+
             echo "Checking current main commit"
             current_main="$(
               gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" \
@@ -281,21 +126,17 @@ jobs:
             fi
           fi
 
-          set +e
-          ssh \
-            -i "$HOME/.ssh/deploy_key" \
-            -p "$DEPLOY_PORT" \
-            -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes \
-            -o ConnectTimeout=15 \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
-            "bash -s -- '${GITHUB_RUN_ID}' '${GITHUB_RUN_ATTEMPT}'" <<'REMOTE'
+          ssh "${ssh_options[@]}" "$target" \
+                    "bash -s -- '${GITHUB_RUN_ID}' '${GITHUB_RUN_ATTEMPT}' '${deployment_mode}'" <<'REMOTE'
           set -euo pipefail
 
           base="/var/www/signalandform-live"
-          current="$base/.switch-test-$1-$2/current"
+          current="$base/current"
+          public_link="/var/www/signalandform"
+          stage="$HOME/signalandform-staging/$1-$2"
           release="$base/releases/$1-$2"
           transaction="$base/.activation-$1-$2"
+          mode="${3:-}"
 
           switched=0
           healthy=0
@@ -309,18 +150,22 @@ jobs:
             fail "Invalid run identifier"
           fi
 
+          if [[ "$mode" != "staging" && "$mode" != "live" ]]; then
+            fail "Unknown deployment mode: $mode"
+          fi
+
           exec 9>"$base/.activation.lock"
 
           if ! flock -n 9; then
-            fail "Another activation is already running"
-          fi
-
-          if [[ ! -d "$release" ]]; then
-            fail "Prepared release not found: $release"
+            fail "Another deployment is already running"
           fi
 
           if [[ ! -L "$current" ]]; then
             fail "Current release link not found: $current"
+          fi
+
+          if [[ "$mode" == "live" && "$(readlink "$public_link")" != "$current" ]]; then
+            fail "Public site link is not connected to $current"
           fi
 
           previous="$(readlink -f "$current")"
@@ -329,8 +174,49 @@ jobs:
             fail "Previous release not found: $previous"
           fi
 
-          mkdir "$transaction"
+          echo "Checking delivered archive"
+          cd "$stage"
+          sha256sum -c site.tar.gz.sha256
 
+          echo "Preparing release: $release"
+          install -d -m 755 "$base/releases"
+          mkdir "$release"
+          tar -xzf site.tar.gz -C "$release"
+          chmod -R u=rwX,go=rX "$release"
+
+          for file in \
+            index.html \
+            collections/index.html \
+            collections/early-computing/index.html \
+            assets/style.css \
+            assets/favicon.svg \
+            assets/images/eniac-1971.webp \
+            assets/images/first-computer-bug-1947.webp \
+            robots.txt
+          do
+            if [[ ! -s "$release/$file" ]]; then
+              fail "Required file is missing or empty: $file"
+            fi
+          done
+
+          assets="$(
+            grep -oE '/assets/[^"[:space:]]+\.(js|css)' \
+              "$release/index.html"
+          )"
+
+          for asset in $assets; do
+            if [[ ! -s "$release$asset" ]]; then
+              fail "Required asset is missing or empty: $asset"
+            fi
+          done
+
+          if [[ "$mode" == "staging" ]]; then
+            echo "Staging verification passed: $release"
+            echo "Live website was not changed"
+            exit 0
+          fi
+
+          mkdir "$transaction"
           ln -s "$release" "$transaction/next"
           ln -s "$previous" "$transaction/rollback"
 
@@ -339,11 +225,10 @@ jobs:
             trap - EXIT
 
             if [[ "$switched" -eq 1 && "$healthy" -eq 0 ]]; then
-              echo "Activation failed. Restoring previous release."
+              echo "Deployment failed. Restoring previous release."
 
               if mv -Tf "$transaction/rollback" "$current"; then
                 echo "Previous release link restored: $previous"
-                touch "$transaction/rollback-complete"
               else
                 echo "ERROR: Automatic rollback failed" >&2
                 result=1
@@ -392,12 +277,9 @@ jobs:
             echo "OK: $url_path"
           }
 
-          echo "Switching to release: $release"
+          echo "Switching to release"
           switched=1
           mv -Tf "$transaction/next" "$current"
-          touch "$transaction/switch-complete"
-          echo "Simulating a failed website check"
-          false
 
           check_file "/" "$release/index.html"
           check_file "/collections/" "$release/collections/index.html"
@@ -406,8 +288,9 @@ jobs:
             "$release/collections/early-computing/index.html"
 
           check_file "/assets/style.css" "$release/assets/style.css"
-          check_file "/robots.txt" "$release/robots.txt"
           check_file "/assets/favicon.svg" "$release/assets/favicon.svg"
+          check_file "/robots.txt" "$release/robots.txt"
+
           check_file \
             "/assets/images/eniac-1971.webp" \
             "$release/assets/images/eniac-1971.webp"
@@ -416,11 +299,6 @@ jobs:
             "/assets/images/first-computer-bug-1947.webp" \
             "$release/assets/images/first-computer-bug-1947.webp"
 
-          assets="$(
-            grep -oE '/assets/[^"[:space:]]+\.(js|css)' \
-              "$release/index.html"
-          )"
-
           for asset in $assets; do
             check_file "$asset" "$release$asset"
           done
@@ -428,67 +306,4 @@ jobs:
           healthy=1
           echo "Website checks passed"
           echo "Active release: $release"
-          REMOTE
-
-          ssh_status=$?
-          set -e
-
-          if [[ "$ssh_status" -ne 1 ]]; then
-            echo "::error::Expected test exit code 1, got $ssh_status"
-            exit 1
-          fi
-
-          echo "Expected test failure received"
-
-      - name: verify rollback test
-        if: >-
-          always() &&
-          github.event_name == 'push' &&
-          github.ref == 'refs/heads/feature/react'
-        shell: bash
-        env:
-          ROLLBACK_OUTCOME: ${{ steps.rollback_trial.outcome }}
-        run: |
-          set -euo pipefail
-
-          if [[ "$ROLLBACK_OUTCOME" != "success" ]]; then
-            echo "::error::Rollback test step did not complete as expected"
-            exit 1
-          fi
-
-          ssh \
-            -i "$HOME/.ssh/deploy_key" \
-            -p "$DEPLOY_PORT" \
-            -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes \
-            -o ConnectTimeout=15 \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
-            "bash -s -- '${GITHUB_RUN_ID}' '${GITHUB_RUN_ATTEMPT}'" <<'REMOTE'
-          set -euo pipefail
-
-          base="/var/www/signalandform-live"
-          probe="$base/.switch-test-$1-$2"
-          transaction="$base/.activation-$1-$2"
-
-          if [[ ! -f "$transaction/switch-complete" ]]; then
-            echo "ERROR: Test did not reach the switch" >&2
-            exit 1
-          fi
-
-          if [[ ! -f "$transaction/rollback-complete" ]]; then
-            echo "ERROR: Rollback did not complete" >&2
-            exit 1
-          fi
-
-          expected="$(readlink -f "$probe/expected")"
-          actual="$(readlink -f "$probe/current")"
-
-          if [[ "$actual" != "$expected" ]]; then
-            echo "ERROR: Test link was not restored" >&2
-            exit 1
-          fi
-
-          echo "OK: Simulated activation failed as expected"
-          echo "OK: Rollback restored the previous release"
-          echo "Live website was not changed"
           REMOTE
