@@ -227,11 +227,12 @@ jobs:
           echo "Release prepared: $release"
           REMOTE
 
-      - name: test release switch and rollback
+      - name: prepare rollback test
+        if: github.ref == 'refs/heads/feature/react'
         shell: bash
         run: |
           set -euo pipefail
-          
+
           ssh \
             -i "$HOME/.ssh/deploy_key" \
             -p "$DEPLOY_PORT" \
@@ -241,66 +242,44 @@ jobs:
             "$DEPLOY_USER@$DEPLOY_HOST" \
             "bash -s -- '${GITHUB_RUN_ID}' '${GITHUB_RUN_ATTEMPT}'" <<'REMOTE'
           set -euo pipefail
-          
+
           base="/var/www/signalandform-live"
-          release="$base/releases/$1-$2"
-          previous="$(readlink -f "$base/current")"
           probe="$base/.switch-test-$1-$2"
-          
-          if [[ ! -d "$release" ]]; then
-            echo "ERROR: Prepared release not found: $release" >&2
-            exit 1
-          fi
-          
+          previous="$(readlink -f "$base/current")"
+
           if [[ ! -d "$previous" ]]; then
             echo "ERROR: Current release not found: $previous" >&2
             exit 1
           fi
-          
+
           mkdir "$probe"
-          
-          echo "Creating test link to current release"
           ln -s "$previous" "$probe/current"
-          
-          echo "Switching test link to new release"
-          ln -s "$release" "$probe/next"
-          mv -Tf "$probe/next" "$probe/current"
-          
-          if [[ "$(readlink -f "$probe/current")" != "$release" ]]; then
-            echo "ERROR: Test switch failed" >&2
-            exit 1
-          fi
-          
-          echo "Returning test link to previous release"
-          ln -s "$previous" "$probe/rollback"
-          mv -Tf "$probe/rollback" "$probe/current"
-          
-          if [[ "$(readlink -f "$probe/current")" != "$previous" ]]; then
-            echo "ERROR: Test rollback failed" >&2
-            exit 1
-          fi
-          
-          echo "Test switch and rollback succeeded"
-          echo "Live site was not changed"
+          ln -s "$previous" "$probe/expected"
+
+          echo "Rollback test prepared: $probe"
           REMOTE
 
-      - name: activate release and check website
-        if: ${{ false }}
+      - name: test activation rollback
+        id: rollback_trial
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/react'
+        continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
-          echo "Checking current main commit"
-          current_main="$(
-            gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" \
-              --jq '.object.sha'
-          )"
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            echo "Checking current main commit"
+            current_main="$(
+              gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" \
+                --jq '.object.sha'
+            )"
 
-          if [[ "$current_main" != "$GITHUB_SHA" ]]; then
-            echo "::error::This run is no longer the current main commit"
-            exit 1
+            if [[ "$current_main" != "$GITHUB_SHA" ]]; then
+              echo "::error::This run is no longer the current main commit"
+              exit 1
+            fi
           fi
 
           ssh \
@@ -314,9 +293,8 @@ jobs:
           set -euo pipefail
 
           base="/var/www/signalandform-live"
-          current="$base/current"
+          current="$base/.switch-test-$1-$2/current"
           release="$base/releases/$1-$2"
-          public_link="/var/www/signalandform"
           transaction="$base/.activation-$1-$2"
 
           switched=0
@@ -345,10 +323,6 @@ jobs:
             fail "Current release link not found: $current"
           fi
 
-          if [[ "$(readlink "$public_link")" != "$current" ]]; then
-            fail "Public site link is not connected to $current"
-          fi
-
           previous="$(readlink -f "$current")"
 
           if [[ ! -d "$previous" ]]; then
@@ -369,6 +343,7 @@ jobs:
 
               if mv -Tf "$transaction/rollback" "$current"; then
                 echo "Previous release link restored: $previous"
+                touch "$transaction/rollback-complete"
               else
                 echo "ERROR: Automatic rollback failed" >&2
                 result=1
@@ -420,6 +395,9 @@ jobs:
           echo "Switching to release: $release"
           switched=1
           mv -Tf "$transaction/next" "$current"
+          touch "$transaction/switch-complete"
+          echo "Simulating a failed website check"
+          false
 
           check_file "/" "$release/index.html"
           check_file "/collections/" "$release/collections/index.html"
@@ -450,4 +428,57 @@ jobs:
           healthy=1
           echo "Website checks passed"
           echo "Active release: $release"
+          REMOTE
+
+      - name: verify rollback test
+        if: >-
+          always() &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/feature/react'
+        shell: bash
+        env:
+          ROLLBACK_OUTCOME: ${{ steps.rollback_trial.outcome }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$ROLLBACK_OUTCOME" != "failure" ]]; then
+            echo "::error::Expected the simulated activation to fail"
+            exit 1
+          fi
+
+          ssh \
+            -i "$HOME/.ssh/deploy_key" \
+            -p "$DEPLOY_PORT" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "bash -s -- '${GITHUB_RUN_ID}' '${GITHUB_RUN_ATTEMPT}'" <<'REMOTE'
+          set -euo pipefail
+
+          base="/var/www/signalandform-live"
+          probe="$base/.switch-test-$1-$2"
+          transaction="$base/.activation-$1-$2"
+
+          if [[ ! -f "$transaction/switch-complete" ]]; then
+            echo "ERROR: Test did not reach the switch" >&2
+            exit 1
+          fi
+
+          if [[ ! -f "$transaction/rollback-complete" ]]; then
+            echo "ERROR: Rollback did not complete" >&2
+            exit 1
+          fi
+
+          expected="$(readlink -f "$probe/expected")"
+          actual="$(readlink -f "$probe/current")"
+
+          if [[ "$actual" != "$expected" ]]; then
+            echo "ERROR: Test link was not restored" >&2
+            exit 1
+          fi
+
+          echo "OK: Simulated activation failed as expected"
+          echo "OK: Rollback restored the previous release"
+          echo "Live website was not changed"
           REMOTE
