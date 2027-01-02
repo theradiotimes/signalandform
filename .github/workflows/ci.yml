@@ -146,6 +146,70 @@ jobs:
             exit 1
           }
 
+          cleanup_staging() {
+            echo "cleaning staging files for this run"
+
+            cd "$HOME"
+
+            rm -- \
+              "$stage/site.tar.gz" \
+              "$stage/site.tar.gz.sha256"
+
+            rmdir -- "$stage"
+
+            echo "Staging files removed"
+          }
+
+          cleanup_releases() {
+            local action="$1"
+            local releases_dir="$base/releases"
+            local active_release
+            local previous_release
+            local candidate
+            local resolved
+            local name
+
+            if [[ "$action" != "preview" && "$action" != "delete" ]]; then
+              fail "Unknown cleanup action: $action"
+            fi
+
+            if [[ ! -d "$releases_dir" || -L "$releases_dir" ]]; then
+              fail "Invalid releases directory: $releases_dir"
+            fi
+
+            active_release="$(readlink -f "$release")"
+            previous_release="$(readlink -f "$previous")"
+
+            if [[ "$action" == "delete" ]]; then
+              if [[ ! -L "$current" || "$(readlink -f "$current")" != "$active_release" ]]; then
+                fail "Current release changed; cleanup stopped"
+              fi
+            fi
+
+            for candidate in "$releases_dir"/*; do
+              [[ -d "$candidate" && ! -L "$candidate" ]] || continue
+
+              name="${candidate##*/}"
+
+              # трогает только каталоги с номерами запусков gitactions
+              [[ "$name" =~ ^[0-9]+-[0-9]+$ ]] || continue
+
+              resolved="$(readlink -f "$candidate")"
+
+              if [[ "$resolved" == "$active_release" || "$resolved" == "$previous_release" ]]; then
+                echo "Keeping release: $candidate"
+                continue
+              fi
+
+              if [[ "$action" == "preview" ]]; then
+                echo "Would remove old release: $candidate"
+              else
+                echo "Removing old release: $candidate"
+                rm -r --one-file-system -- "$candidate"
+              fi
+            done
+          }
+
           if [[ ! "$1" =~ ^[0-9]+$ || ! "$2" =~ ^[0-9]+$ ]]; then
             fail "Invalid run identifier"
           fi
@@ -212,6 +276,8 @@ jobs:
 
           if [[ "$mode" == "staging" ]]; then
             echo "Staging verification passed: $release"
+            cleanup_releases preview
+            cleanup_staging
             echo "Live website was not changed"
             exit 0
           fi
@@ -306,4 +372,7 @@ jobs:
           healthy=1
           echo "Website checks passed"
           echo "Active release: $release"
+
+          cleanup_staging
+          cleanup_releases delete
           REMOTE
