@@ -1,19 +1,19 @@
-name: CI
+name: CI and deploy
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/react]
   pull_request:
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: site-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  build:
+  site:
     runs-on: ubuntu-latest
 
     steps:
@@ -35,66 +35,275 @@ jobs:
       - name: scan secrets
         run: gitleaks git --redact .
 
-      - name: install uv
-        uses: astral-sh/setup-uv@v7
+      - name: setup Node.js
+        uses: actions/setup-node@v7
         with:
-          enable-cache: true
+          node-version: '26.12.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
-      - name: Run checks
+      - name: install dependencies
+        run: make install
+
+      - name: check and build React site
         run: make check
 
-
-      - name: package verified build
+      - name: package site
         if: github.event_name == 'push'
         run: |
-          tar -czf site.tar.gz -C build .
+          tar -czf site.tar.gz -C frontend/dist .
           sha256sum site.tar.gz > site.tar.gz.sha256
 
-      - name: upload build artifact
+      - name: deliver and deploy
         if: github.event_name == 'push'
-        uses: actions/upload-artifact@v4
-        with:
-          name: signalandform-site
-          path: |
-            site.tar.gz
-            site.tar.gz.sha256
-          if-no-files-found: error
-
-  publish:
-    needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: write
-
-    steps:
-      - name: download verified build
-        uses: actions/download-artifact@v4
-        with:
-          name: signalandform-site
-
-      - name: verify current main
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
-          CURRENT_SHA="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')"
+          set -euo pipefail
 
-          if [[ "$CURRENT_SHA" != "$GITHUB_SHA" ]]; then
-            echo "::error::This commit is no longer the current main"
-            exit 1
-          fi
+          for variable in \
+            DEPLOY_HOST \
+            DEPLOY_PORT \
+            DEPLOY_USER \
+            DEPLOY_SSH_KEY \
+            DEPLOY_KNOWN_HOSTS
+          do
+            if [[ -z "${!variable}" ]]; then
+              echo "::error::Missing GitHub secret: $variable"
+              exit 1
+            fi
+          done
 
-      - name: publish deployment release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh release create "deploy-${GITHUB_SHA}" \
+          umask 077
+          ssh_dir="$RUNNER_TEMP/signalandform-ssh"
+          mkdir "$ssh_dir"
+
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+
+          ssh_options=(
+            -i "$ssh_dir/key"
+            -o "Port=$DEPLOY_PORT"
+            -o "UserKnownHostsFile=$ssh_dir/known_hosts"
+            -o StrictHostKeyChecking=yes
+            -o BatchMode=yes
+            -o ConnectTimeout=15
+          )
+
+          target="$DEPLOY_USER@$DEPLOY_HOST"
+          stage="signalandform-staging/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+
+          echo "Creating staging directory"
+          ssh "${ssh_options[@]}" "$target" \
+            "umask 077; mkdir -p \"\$HOME/signalandform-staging\" && mkdir \"\$HOME/$stage\""
+
+          echo "Transferring site archive"
+          scp "${ssh_options[@]}" \
             site.tar.gz \
             site.tar.gz.sha256 \
-            --target "$GITHUB_SHA" \
-            --latest \
-            --title "deployment ${GITHUB_SHA::7}" \
-            --notes "validated production build"
+            "$target:$stage/"
+
+          deployment_mode="staging"
+
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            deployment_mode="live"
+
+            echo "Checking current main commit"
+            current_main="$(
+              gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" \
+                --jq '.object.sha'
+            )"
+
+            if [[ "$current_main" != "$GITHUB_SHA" ]]; then
+              echo "::error::This run is no longer the current main commit"
+              exit 1
+            fi
+          fi
+
+          ssh "${ssh_options[@]}" "$target" \
+                    "bash -s -- '${GITHUB_RUN_ID}' '${GITHUB_RUN_ATTEMPT}' '${deployment_mode}'" <<'REMOTE'
+          set -euo pipefail
+
+          base="/var/www/signalandform-live"
+          current="$base/current"
+          public_link="/var/www/signalandform"
+          stage="$HOME/signalandform-staging/$1-$2"
+          release="$base/releases/$1-$2"
+          transaction="$base/.activation-$1-$2"
+          mode="${3:-}"
+
+          switched=0
+          healthy=0
+
+          fail() {
+            echo "ERROR: $*" >&2
+            exit 1
+          }
+
+          if [[ ! "$1" =~ ^[0-9]+$ || ! "$2" =~ ^[0-9]+$ ]]; then
+            fail "Invalid run identifier"
+          fi
+
+          if [[ "$mode" != "staging" && "$mode" != "live" ]]; then
+            fail "Unknown deployment mode: $mode"
+          fi
+
+          exec 9>"$base/.activation.lock"
+
+          if ! flock -n 9; then
+            fail "Another deployment is already running"
+          fi
+
+          if [[ ! -L "$current" ]]; then
+            fail "Current release link not found: $current"
+          fi
+
+          if [[ "$mode" == "live" && "$(readlink "$public_link")" != "$current" ]]; then
+            fail "Public site link is not connected to $current"
+          fi
+
+          previous="$(readlink -f "$current")"
+
+          if [[ ! -d "$previous" ]]; then
+            fail "Previous release not found: $previous"
+          fi
+
+          echo "Checking delivered archive"
+          cd "$stage"
+          sha256sum -c site.tar.gz.sha256
+
+          echo "Preparing release: $release"
+          install -d -m 755 "$base/releases"
+          mkdir "$release"
+          tar -xzf site.tar.gz -C "$release"
+          chmod -R u=rwX,go=rX "$release"
+
+          for file in \
+            index.html \
+            collections/index.html \
+            collections/early-computing/index.html \
+            assets/style.css \
+            assets/favicon.svg \
+            assets/images/eniac-1971.webp \
+            assets/images/first-computer-bug-1947.webp \
+            robots.txt
+          do
+            if [[ ! -s "$release/$file" ]]; then
+              fail "Required file is missing or empty: $file"
+            fi
+          done
+
+          assets="$(
+            grep -oE '/assets/[^"[:space:]]+\.(js|css)' \
+              "$release/index.html"
+          )"
+
+          for asset in $assets; do
+            if [[ ! -s "$release$asset" ]]; then
+              fail "Required asset is missing or empty: $asset"
+            fi
+          done
+
+          if [[ "$mode" == "staging" ]]; then
+            echo "Staging verification passed: $release"
+            echo "Live website was not changed"
+            exit 0
+          fi
+
+          mkdir "$transaction"
+          ln -s "$release" "$transaction/next"
+          ln -s "$previous" "$transaction/rollback"
+
+          finish() {
+            result=$?
+            trap - EXIT
+
+            if [[ "$switched" -eq 1 && "$healthy" -eq 0 ]]; then
+              echo "Deployment failed. Restoring previous release."
+
+              if mv -Tf "$transaction/rollback" "$current"; then
+                echo "Previous release link restored: $previous"
+              else
+                echo "ERROR: Automatic rollback failed" >&2
+                result=1
+              fi
+            fi
+
+            exit "$result"
+          }
+
+          trap finish EXIT
+          trap 'exit 1' HUP INT TERM
+
+          check_file() {
+            url_path="$1"
+            expected_file="$2"
+
+            echo "Checking $url_path"
+
+            if ! status="$(
+              curl \
+                --silent \
+                --show-error \
+                --fail \
+                --connect-timeout 5 \
+                --max-time 20 \
+                -H 'Accept-Encoding: identity' \
+                -H 'Cache-Control: no-cache' \
+                -o "$transaction/response" \
+                -w '%{http_code}' \
+                "https://signalandform.tech$url_path"
+            )"; then
+              echo "ERROR: HTTP request failed: $url_path" >&2
+              return 1
+            fi
+
+            if [[ "$status" != "200" ]]; then
+              echo "ERROR: Unexpected HTTP status $status: $url_path" >&2
+              return 1
+            fi
+
+            if ! cmp -s "$expected_file" "$transaction/response"; then
+              echo "ERROR: Response differs from release file: $url_path" >&2
+              return 1
+            fi
+
+            echo "OK: $url_path"
+          }
+
+          echo "Switching to release"
+          switched=1
+          mv -Tf "$transaction/next" "$current"
+
+          check_file "/" "$release/index.html"
+          check_file "/collections/" "$release/collections/index.html"
+          check_file \
+            "/collections/early-computing/" \
+            "$release/collections/early-computing/index.html"
+
+          check_file "/assets/style.css" "$release/assets/style.css"
+          check_file "/assets/favicon.svg" "$release/assets/favicon.svg"
+          check_file "/robots.txt" "$release/robots.txt"
+
+          check_file \
+            "/assets/images/eniac-1971.webp" \
+            "$release/assets/images/eniac-1971.webp"
+
+          check_file \
+            "/assets/images/first-computer-bug-1947.webp" \
+            "$release/assets/images/first-computer-bug-1947.webp"
+
+          for asset in $assets; do
+            check_file "$asset" "$release$asset"
+          done
+
+          healthy=1
+          echo "Website checks passed"
+          echo "Active release: $release"
+          REMOTE

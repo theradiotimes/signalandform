@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for new Signal & Form releases
+
+[Timer]
+OnBootSec=10min
+OnUnitInactiveSec=5min
+RandomizedDelaySec=30s
+Unit=signalandform-deploy.service
+
+[Install]
+WantedBy=timers.target
