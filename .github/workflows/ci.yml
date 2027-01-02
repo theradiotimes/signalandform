@@ -2,7 +2,7 @@ name: CI and deploy
 
 on:
   push:
-    branches: [main, feature/react]
+    branches: [main, feature/react, chore/cleanup-expired]
   pull_request:
 
 permissions:
@@ -210,6 +210,51 @@ jobs:
             done
           }
 
+          cleanup_expired() {
+            local action="$1"
+            local kind
+            local directory
+            local pattern
+            local candidate
+
+            if [[ "$action" != "preview" && "$action" != "delete" ]]; then
+              fail "Unknown cleanup action: $action"
+            fi
+
+            for kind in staging activation; do
+              if [[ "$kind" == "staging" ]]; then
+                directory="$HOME/signalandform-staging"
+                pattern="$directory/[0-9]+-[0-9]+"
+              else
+                directory="$base"
+                pattern="$directory/\\.activation-[0-9]+-[0-9]+"
+              fi
+
+              if [[ ! -d "$directory" || -L "$directory" ]]; then
+                fail "Invalid cleanup directory: $directory"
+              fi
+
+              find "$directory" \
+                -regextype posix-extended \
+                -mindepth 1 \
+                -maxdepth 1 \
+                -type d \
+                -regex "$pattern" \
+                -mmin +10080 \
+                ! -path "$stage" \
+                ! -path "$transaction" \
+                -print0 |
+              while IFS= read -r -d '' candidate; do
+                if [[ "$action" == "preview" ]]; then
+                  echo "Would remove expired directory: $candidate"
+                else
+                  echo "Removing expired directory: $candidate"
+                  rm -r --one-file-system -- "$candidate"
+                fi
+              done
+            done
+          }
+
           if [[ ! "$1" =~ ^[0-9]+$ || ! "$2" =~ ^[0-9]+$ ]]; then
             fail "Invalid run identifier"
           fi
@@ -277,7 +322,21 @@ jobs:
           if [[ "$mode" == "staging" ]]; then
             echo "Staging verification passed: $release"
             cleanup_releases preview
+
+            if [[ ! -d "$release" || -L "$release" ]]; then
+              fail "Invalid staging release: $release"
+            fi
+
+            if [[ "$(readlink -f "$current")" == "$(readlink -f "$release")" ]]; then
+              fail "Staging release is active; refusing to remove it"
+            fi
+
+            echo "Removing staging release: $release"
+            rm -r --one-file-system -- "$release"
+
             cleanup_staging
+            cleanup_expired preview
+
             echo "Live website was not changed"
             exit 0
           fi
@@ -375,4 +434,5 @@ jobs:
 
           cleanup_staging
           cleanup_releases delete
+          cleanup_expired delete
           REMOTE
