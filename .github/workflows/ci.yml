@@ -262,7 +262,6 @@ jobs:
       - name: test activation rollback
         id: rollback_trial
         if: github.event_name == 'push' && github.ref == 'refs/heads/feature/react'
-        continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -282,6 +281,7 @@ jobs:
             fi
           fi
 
+          set +e
           ssh \
             -i "$HOME/.ssh/deploy_key" \
             -p "$DEPLOY_PORT" \
@@ -430,6 +430,16 @@ jobs:
           echo "Active release: $release"
           REMOTE
 
+          ssh_status=$?
+          set -e
+
+          if [[ "$ssh_status" -ne 1 ]]; then
+            echo "::error::Expected test exit code 1, got $ssh_status"
+            exit 1
+          fi
+
+          echo "Expected test failure received"
+
       - name: verify rollback test
         if: >-
           always() &&
@@ -441,8 +451,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [[ "$ROLLBACK_OUTCOME" != "failure" ]]; then
-            echo "::error::Expected the simulated activation to fail"
+          if [[ "$ROLLBACK_OUTCOME" != "success" ]]; then
+            echo "::error::Rollback test step did not complete as expected"
             exit 1
           fi
 
