@@ -2,7 +2,7 @@ name: CI and deploy
 
 on:
   push:
-    branches: [main, feature/react, chore/cleanup-expired]
+    branches: [main, feature/react]
   pull_request:
 
 permissions:
