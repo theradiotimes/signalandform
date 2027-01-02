@@ -160,7 +160,7 @@ jobs:
             echo "Staging files removed"
           }
 
-                    cleanup_releases() {
+          cleanup_releases() {
             local action="$1"
             local releases_dir="$base/releases"
             local active_release
@@ -276,7 +276,7 @@ jobs:
 
           if [[ "$mode" == "staging" ]]; then
             echo "Staging verification passed: $release"
-            ckeanup_release preview
+            cleanup_releases preview
             cleanup_staging
             echo "Live website was not changed"
             exit 0
@@ -374,5 +374,5 @@ jobs:
           echo "Active release: $release"
 
           cleanup_staging
-          cleanup_release delete
+          cleanup_releases delete
           REMOTE
